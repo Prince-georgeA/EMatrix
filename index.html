@@ -4,6 +4,7 @@
 :root{color-scheme:light dark;--bg:#edf0f3;--card:#fff;--fg:#17202b;--mute:#566170;--line:#cfd5dd;--red:#b3172f;--amber:#8a5a00}
 @media(prefers-color-scheme:dark){:root{--bg:#10151c;--card:#1b222c;--fg:#e8edf3;--mute:#a3aebc;--line:#364150;--red:#ff8b9b;--amber:#f0b94d}}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 80px}
+*{touch-action:manipulation}
 [hidden]{display:none!important}
 main,#login{max-width:1100px;margin:auto;padding:12px}
 button,input,select,summary{font:inherit;min-height:44px;box-sizing:border-box;color:inherit}

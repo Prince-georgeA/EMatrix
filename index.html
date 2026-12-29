@@ -21,16 +21,15 @@ nav{display:flex;gap:8px;margin:8px 0}nav button{flex:1}nav [aria-current=true]{
 .t::after{content:'Delete';position:absolute;left:calc(100% + 1px);top:0;bottom:0;width:100%;background:#c92540;color:#fff;display:flex;align-items:center;padding-left:12px}
 .t button{border:0;background:none}.t .name{flex:1;text-align:left;overflow-wrap:anywhere;padding:8px 0}
 small{color:var(--mute)}.Overdue{color:var(--red);font-weight:700}.soon{color:var(--amber);font-weight:700}
-.add{margin:0 8px 8px;width:calc(100% - 16px);border-style:dashed}
 #tiles,#mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #tiles button,#mini button{background:var(--c);color:#fff;border:0;display:flex;justify-content:space-between;align-items:center;font-weight:700}
 #tiles button{min-height:96px;font-size:18px}#mini{display:none}b{font-size:22px}
 .row{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:left}
-dialog{border:0;border-radius:16px;padding:0;width:min(440px,94vw);background:var(--card);color:var(--fg)}dialog::backdrop{background:#0009}
-dialog form{display:grid;gap:10px;padding:16px}
+#f{display:grid;gap:8px;padding:10px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px}
+.add{display:grid;gap:8px;padding:0 8px 8px;margin:0}.add input[type=date]{display:none}.add.on input[type=date]{display:block}
 #toast{position:fixed;bottom:calc(76px + env(safe-area-inset-bottom));left:12px;right:12px;margin:auto;max-width:320px;justify-content:space-between;background:var(--fg);color:var(--bg);padding:8px 8px 8px 16px;border-radius:8px;z-index:4}
 #toast button{color:var(--fg)}
-@media(max-width:700px){#grid{grid-template-columns:1fr}#mini{display:grid}nav{position:fixed;bottom:0;left:0;right:0;z-index:2;margin:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}}
+@media(max-width:700px){#grid{grid-template-columns:1fr}#mini{display:grid;position:sticky;top:env(safe-area-inset-top);z-index:2;background:var(--bg);padding:8px 0}.q{scroll-margin-top:120px}nav{position:fixed;bottom:0;left:0;right:0;z-index:2;margin:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}}
 </style></head><body>
 <form id="login" hidden><h1>Connect your Supabase</h1><p><input type="text" id="url" placeholder="Project URL (https://….supabase.co)" required></p><p><input type="password" id="key" placeholder="Publishable or anon key" required></p><button>Connect</button><p>Saved only in this browser. Keep the key private: anyone with it can read and change your tasks.</p><p id="err" role="alert"></p></form>
 <main id="app" hidden>
@@ -39,22 +38,21 @@ dialog form{display:grid;gap:10px;padding:16px}
 <section id="matrix"><div id="mini"></div><div id="grid"></div><details id="done" class="q"><summary>Done (<span id="dc">0</span>)</summary><div class="l" data-q="done"></div></details></section>
 <section id="summary" hidden><h3>Priority matrix</h3><div id="tiles"></div><h3>Due date</h3><div id="rows"></div><div id="found"></div></section>
 </main>
-<dialog id="dlg"><form method="dialog" id="f">
-<div class="r" style="justify-content:space-between"><small>Saves automatically</small><button autofocus>Close</button></div>
+<div hidden><form id="f">
 <input type="text" name="n" placeholder="Task name" aria-label="Task name">
 <label>Due date<input type="date" name="d"></label>
 <label>Box<select name="q"></select></label>
 <div id="ss"></div><button type="button" id="addsub">+ Add sub-point</button>
-<button type="button" id="del" style="color:var(--red)">Delete task</button>
-</form></dialog>
+<div class="r" style="justify-content:space-between"><button type="button" id="del" style="color:var(--red)">Delete</button><button>Close</button></div>
+</form></div>
 <div id="toast" class="r" role="status" hidden><span id="msg"></span><button id="undo">Undo</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script>
 let db, cfg=JSON.parse(localStorage.cfg||'null');
-const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s), DAY=864e5, f=$('#f'), dlg=$('#dlg');
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s), DAY=864e5, f=$('#f');
 const Q=[['Do first','#2f7d20'],['Schedule','#2563d9'],['Delegate','#946000'],['Eliminate','#c92540']];
-let S={tasks:[],dirty:{},gone:{}}, busy, again, last, filter, drag, moved=0, sw;
+let S={tasks:[],dirty:{},gone:{}}, busy, again, last, filter, drag, moved=0, sw, openId;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const store=()=>localStorage['em:'+cfg.url]=JSON.stringify(S);
 const load=()=>{S=JSON.parse(localStorage['em:'+cfg.url]||'null')||{tasks:[],dirty:{},gone:{}}};
@@ -73,36 +71,42 @@ function card(t){
  const due=done?Math.ceil((Date.parse(done)+3*DAY-Date.now())/DAY)+'d left':t.due?nice(t.due):'';
  return `<div class="t" data-id="${t.id}"><button data-a="done" aria-label="${done?'Restore':'Mark done'}">${done?'●':'○'}</button><button class="name">${done?'<s>'+esc(t.title)+'</s>':esc(t.title)}</button><small>${n}</small><small class="${done?'':soon?'soon':group(t)}">${due}</small></div>`}
 function render(){
- if(drag)return;
+ if(drag||f.contains(document.activeElement))return;
  const all=live(), open=all.filter(t=>!t.done_at);
  $$('.l').forEach(l=>{const q=l.dataset.q;l.innerHTML=all.filter(t=>q=='done'?t.done_at:!t.done_at&&t.q==q).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')).map(card).join('')});
  $('#tiles').innerHTML=$('#mini').innerHTML=Q.map((q,i)=>`<button data-f="${i}" style="--c:${q[1]}">${q[0]}<b>${open.filter(t=>t.q==i).length}</b></button>`).join('');
  $('#dc').textContent=all.length-open.length;
  $('#rows').innerHTML=['Overdue','Today','Tomorrow','Later','No due date','Done'].map(g=>`<button class="row" data-f="${g}"><span>${g}</span><span>${all.filter(t=>group(t)==g).length}</span></button>`).join('');
- $('#found').innerHTML=filter==null?'':`<h3>${Q[filter]?Q[filter][0]:filter}</h3>`+all.filter(t=>Q[filter]?!t.done_at&&t.q==filter:group(t)==filter).map(t=>`<button class="row" data-open="${t.id}">${esc(t.title)}</button>`).join('')}
+ $('#found').innerHTML=filter==null?'':`<h3>${Q[filter]?Q[filter][0]:filter}</h3>`+all.filter(t=>Q[filter]?!t.done_at&&t.q==filter:group(t)==filter).map(t=>`<button class="row" data-open="${t.id}">${esc(t.title)}</button>`).join('');
+ if(openId){const c=$(`.t[data-id="${openId}"]`);if(c)c.after(f);else{openId=null;f.remove()}}}
 function row(s={t:'',d:false}){const d=document.createElement('div');d.className='r';d.innerHTML=`<input type="checkbox" aria-label="Done" ${s.d?'checked':''}><input type="text" placeholder="Sub-point" value="${esc(s.t)}"><button type="button" data-x aria-label="Delete sub-point">×</button>`;$('#ss').append(d);return d.children[1]}
-function edit(t,q){
- f.reset();dlg.dataset.id=t?t.id:'';f.n.value=t?t.title:'';f.d.value=t&&t.due||'';f.q.value=t?t.q:q;
- $('#ss').innerHTML='';if(t)t.subs.forEach(s=>row(s));$('#del').hidden=!t;dlg.showModal();if(!t)f.n.focus()}
+function edit(t){
+ shut();openId=t.id;f.n.value=t.title;f.d.value=t.due||'';f.q.value=t.q;
+ $('#ss').innerHTML='';t.subs.forEach(s=>row(s));render()}
 function save(){
- const id=dlg.dataset.id, old=find(id), title=f.n.value.trim();if(!title||(id&&!old))return;
+ const old=find(openId), title=f.n.value.trim();if(!old||!title)return;
  const subs=[...$('#ss').children].map(d=>({t:d.children[1].value.trim(),d:d.children[0].checked})).filter(s=>s.t);
- const t={...(old||{id:crypto.randomUUID(),done_at:null}),title,q:+f.q.value,due:f.d.value||null,subs};
- dlg.dataset.id=t.id;if(JSON.stringify(t)!==JSON.stringify(old))put(t)}
-dlg.addEventListener('close',save);
-dlg.onclick=e=>{if(e.target===dlg)dlg.close()};
+ const t={...old,title,q:+f.q.value,due:f.d.value||null,subs};
+ if(JSON.stringify(t)!==JSON.stringify(old))put(t)}
+function shut(){if(!openId)return;save();openId=null;f.remove();render()}
+f.onsubmit=e=>{e.preventDefault();shut()};
 $('#addsub').onclick=()=>row().focus();
 $('#ss').onclick=e=>{if(e.target.matches('[data-x]'))e.target.parentNode.remove()};
-$('#del').onclick=()=>{const t=find(dlg.dataset.id);f.n.value='';dlg.close();if(t)remove(t)};
+$('#del').onclick=()=>{const t=find(openId);openId=null;f.remove();if(t)remove(t)};
+document.addEventListener('click',e=>{const c=e.target.closest('.t');if(openId&&!e.composedPath().includes(f)&&(!c||c.dataset.id!==openId))shut()},true);
 Q.forEach((q,i)=>{
  f.q.add(new Option(q[0],i));
  const b=document.createElement('div');b.className='q';b.id='q'+i;b.style.setProperty('--c',q[1]);
- b.innerHTML=`<h2>${q[0]}</h2><div class="l" data-q="${i}"></div><button class="add">+ Add task</button>`;
- $('#grid').append(b);b.querySelector('.add').onclick=()=>edit(null,i)});
+ b.innerHTML=`<h2>${q[0]}</h2><div class="l" data-q="${i}"></div><form class="add"><input type="text" placeholder="+ Add task" aria-label="Add task to ${q[0]}" enterkeyhint="done"><input type="date" aria-label="Due date"></form>`;
+ $('#grid').append(b);const a=b.querySelector('.add'),[n,d]=a.querySelectorAll('input');
+ a.commit=()=>{const title=n.value.trim();if(!title)return;const t={id:crypto.randomUUID(),title,q:i,due:d.value||null,subs:[],done_at:null};n.value=d.value='';put(t)};
+ a.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();a.commit()}};
+ a.addEventListener('focusin',()=>a.classList.add('on'));
+ a.addEventListener('focusout',()=>setTimeout(()=>{if(!a.contains(document.activeElement)){a.commit();a.classList.remove('on')}},200))});
 $('#mini').onclick=e=>{const b=e.target.closest('button');if(b)$('#q'+b.dataset.f).scrollIntoView({behavior:'smooth'})};
 $('#matrix').addEventListener('click',e=>{
  const c=e.target.closest('.t');if(!c||Date.now()-moved<400)return;
- const t=find(c.dataset.id);if(t)e.target.closest('[data-a=done]')?finish(t,!t.done_at):edit(t)});
+ const t=find(c.dataset.id);if(t)e.target.closest('[data-a=done]')?finish(t,!t.done_at):t.id===openId?shut():edit(t)});
 // Swipe left deletes. A long press starts a drag instead.
 const M=$('#matrix'), back=()=>{if(sw)sw.c.style.transform='';sw=null};
 M.addEventListener('touchstart',e=>{const c=e.target.closest('.t'),p=e.touches[0];sw=c&&{c,x:p.clientX,y:p.clientY,dx:0}},{passive:true});
@@ -112,15 +116,15 @@ M.addEventListener('touchmove',e=>{
  sw.c.style.transform=`translateX(${Math.min(0,sw.dx)}px)`},{passive:true});
 M.addEventListener('touchend',()=>{if(sw&&sw.on){moved=Date.now();const t=find(sw.c.dataset.id);if(t&&sw.dx<-Math.min(120,sw.c.offsetWidth*.4)){sw=null;return remove(t)}}back()});
 M.addEventListener('touchcancel',back);
-$$('.l').forEach(l=>new Sortable(l,{group:'m',sort:false,delay:250,delayOnTouchOnly:true,touchStartThreshold:5,forceFallback:true,fallbackTolerance:4,filter:'[data-a]',preventOnFilter:false,
+$$('.l').forEach(l=>new Sortable(l,{group:'m',draggable:'.t',sort:false,delay:250,delayOnTouchOnly:true,touchStartThreshold:5,forceFallback:true,fallbackTolerance:4,filter:'[data-a]',preventOnFilter:false,
  onStart:()=>{drag=true;back();$('#done').open=true},
- onEnd:e=>{drag=false;moved=Date.now();const t=find(e.item.dataset.id), q=e.to.dataset.q;if(!t||e.to===e.from)return render();
+ onEnd:e=>{drag=false;moved=Date.now();shut();const t=find(e.item.dataset.id), q=e.to.dataset.q;if(!t||e.to===e.from)return render();
   q=='done'?finish(t,true):put({...t,q:+q,done_at:null})}}));
 $('#undo').onclick=()=>{if(last)put(last);$('#toast').hidden=true};
 const tab=s=>{$('#matrix').hidden=s;$('#summary').hidden=!s;$('#tm').setAttribute('aria-current',!s);$('#ts').setAttribute('aria-current',s)};
 $('#tm').onclick=()=>tab(false);$('#ts').onclick=()=>tab(true);
 $('#summary').onclick=e=>{const b=e.target.closest('button');if(!b)return;
- if(b.dataset.open)edit(find(b.dataset.open));else{filter=b.dataset.f;render()}};
+ if(b.dataset.open){const t=find(b.dataset.open);tab(false);if(t.done_at)$('#done').open=true;edit(t)}else{filter=b.dataset.f;render()}};
 function show(on){$('#app').hidden=!on;$('#login').hidden=on}
 async function sync(){
  if(!db)return;
@@ -155,7 +159,7 @@ let prompt_;addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt
 $('#inst').onclick=()=>prompt_?prompt_.prompt():alert('Open your browser menu or Share button, then choose Add to Home Screen.');
 $('#inst').hidden=matchMedia('(display-mode: standalone)').matches;
 addEventListener('online',sync);addEventListener('offline',sync);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(dlg.open)save()}else if(db){render();sync()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){save();$$('.add').forEach(a=>a.commit())}else if(db){render();sync()}});
 setInterval(()=>{if(db&&!document.hidden){render();sync()}},30000);
 cfg?start():show(false);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');

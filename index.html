@@ -1,0 +1,136 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eisenhower matrix</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+body{margin:0;background:#edf0f3;color:#17202b;font:16px system-ui,sans-serif}
+[hidden]{display:none!important}
+main,#login{max-width:1100px;margin:auto;padding:12px}
+button,input{font:inherit;min-height:44px;box-sizing:border-box;color:inherit}
+input[type=text],input[type=email],input[type=password],input[type=date]{border:1px solid #7b8694;border-radius:8px;padding:8px;background:#fff;min-width:0;width:100%}
+button{border:1px solid #aab2bd;border-radius:8px;background:#fff;cursor:pointer}
+.i{border:0;background:none;min-width:40px}
+.r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;margin:12px 0}
+.q{background:#fff;border-radius:12px;overflow:hidden}
+h2{margin:0;padding:12px;background:var(--c);color:#fff;font-size:20px}
+.l{min-height:30px;padding:8px}.t{border:1px solid #cfd5dd;border-radius:8px;margin-bottom:8px;background:#fff}
+.name{flex:1 1 100px;overflow-wrap:anywhere}.sub{display:flex;align-items:center;padding-left:40px;gap:8px}.sub label{flex:1;padding:8px 0}
+.add{margin:0 8px 8px;width:calc(100% - 16px);border-style:dashed}
+form.f{display:grid;gap:8px;padding:8px}
+#toast{position:fixed;bottom:12px;left:12px;right:12px;margin:auto;max-width:320px;background:#17202b;color:#fff;padding:8px 8px 8px 16px;border-radius:8px;justify-content:space-between}
+#toast button{color:#17202b}
+#tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#tiles button{min-height:110px;background:var(--c);color:#fff;border:0;text-align:left;padding:14px;font-weight:700}
+#tiles b{display:block;text-align:right;font-size:34px}
+.row{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid #cfd5dd;border-radius:0;text-align:left;align-items:center}
+@media(hover:none){body{cursor:pointer}}
+</style></head><body>
+<form id="login" hidden><h1>Eisenhower matrix</h1><p><input type="email" id="em" placeholder="Email" required></p><p><input type="password" id="pw" placeholder="Password" required></p><button>Sign in</button><p id="err" role="alert"></p></form>
+<main id="app" hidden>
+<div class="r"><button id="tm">Matrix</button><button id="ts">Summary</button><small id="st" style="flex:1"></small><button id="inst">Add to Home Screen</button><button id="out">Sign out</button></div>
+<section id="matrix"><div id="grid"></div><div class="q" style="--c:#4d5866"><h2>Done</h2><div class="l" data-q="done"></div></div></section>
+<section id="summary" hidden><h3>Priority matrix</h3><div id="tiles"></div><h3>Due date</h3><div id="rows"></div><div id="found"></div></section>
+<div id="toast" class="r" role="status" hidden><span id="msg"></span><button id="undo">Undo</button></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+<script>
+// Put your two Supabase values here
+const URL_='https://YOUR-PROJECT.supabase.co', KEY='YOUR-PUBLISHABLE-KEY';
+const db=supabase.createClient(URL_,KEY), $=s=>document.querySelector(s), DAY=864e5;
+const Q=[['Do first','#2f7d20'],['Schedule','#2563d9'],['Delegate','#946000'],['Eliminate','#c92540']];
+let uid=localStorage.uid, S={tasks:[],dirty:{},gone:{}}, busy, again, menu, last, filter;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const store=()=>localStorage['em:'+uid]=JSON.stringify(S);
+const load=()=>{S=JSON.parse(localStorage['em:'+uid]||'null')||{tasks:[],dirty:{},gone:{}}};
+const find=id=>S.tasks.find(t=>t.id===id);
+const live=()=>S.tasks.filter(t=>!t.done_at||Date.now()-Date.parse(t.done_at)<3*DAY);
+const days=d=>(Date.parse(d)-Date.parse(new Date().toLocaleDateString('en-CA')))/DAY;
+const group=t=>t.done_at?'Done':!t.due?'No due date':days(t.due)<0?'Overdue':days(t.due)==0?'Today':days(t.due)==1?'Tomorrow':'Later';
+function put(t){const i=S.tasks.findIndex(x=>x.id===t.id);i<0?S.tasks.push(t):S.tasks[i]=t;delete S.gone[t.id];S.dirty[t.id]=Date.now()+Math.random();store();render();sync()}
+function toast(m,old){last=old;$('#msg').textContent=m;$('#toast').hidden=false;clearTimeout(toast.x);toast.x=setTimeout(()=>$('#toast').hidden=true,6000)}
+function remove(t){S.tasks=S.tasks.filter(x=>x!==t);delete S.dirty[t.id];S.gone[t.id]=Date.now();store();render();toast('Task deleted',t);sync()}
+function finish(t,on){const old={...t};put({...t,done_at:on?new Date().toISOString():null});if(on)toast('Task completed',old)}
+function card(t){
+ const g=group(t), soon=!t.done_at&&t.q==1&&t.due&&days(t.due)>=0&&days(t.due)<=3;
+ const due=t.done_at?Math.ceil((Date.parse(t.done_at)+3*DAY-Date.now())/DAY)+'d left':t.due?(soon?'Due soon, ':g=='Later'?'':g+', ')+t.due:'';
+ return `<div class="t" data-id="${t.id}"><div class="r"><button class="i" data-a="done" aria-label="${t.done_at?'Restore':'Mark done'}">${t.done_at?'●':'○'}</button><span class="name" data-a="edit">${t.done_at?'<s>'+esc(t.title)+'</s>':esc(t.title)}</span><small style="${g=='Overdue'?'color:#b3172f':soon?'color:#946000;font-weight:700':''}">${due}</small>${t.done_at?'':'<button class="i" data-a="move" aria-label="Move to">⇄</button>'}<button class="i" data-a="del" aria-label="Delete">×</button></div>`+
+ t.subs.map((s,i)=>`<div class="sub"><label><input type="checkbox" data-a="chk" data-i="${i}" ${s.d?'checked':''}> ${esc(s.t)}</label><button class="i" data-a="delsub" data-i="${i}" aria-label="Delete sub-point">×</button></div>`).join('')+
+ (t.done_at?'':'<div class="sub"><button class="i" data-a="addsub">+ Add sub-point</button></div>')+
+ (menu===t.id?'<div class="r">Move to '+Q.map((q,i)=>i==t.q?'':`<button data-a="to" data-i="${i}">${q[0]}</button>`).join('')+'</div>':'')+'</div>'}
+function render(){
+ const all=live();
+ document.querySelectorAll('.l').forEach(l=>{const q=l.dataset.q;l.innerHTML=all.filter(t=>q=='done'?t.done_at:!t.done_at&&t.q==q).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1).map(card).join('')});
+ $('#tiles').innerHTML=Q.map((q,i)=>`<button data-f="${i}" style="--c:${q[1]}"><b>${all.filter(t=>!t.done_at&&t.q==i).length}</b>${q[0]}</button>`).join('');
+ $('#rows').innerHTML=['Overdue','Today','Tomorrow','Later','No due date','Done'].map(g=>`<button class="row" data-f="${g}"><span>${g}</span><span>${all.filter(t=>group(t)==g).length}</span></button>`).join('');
+ $('#found').innerHTML=filter==null?'':`<h3>${Q[filter]?Q[filter][0]:filter}</h3>`+all.filter(t=>Q[filter]?!t.done_at&&t.q==filter:group(t)==filter).map(t=>`<button class="row" data-open="${t.id}">${esc(t.title)}</button>`).join('')}
+function open(f,t,extra){
+ save();f.hidden=false;f.dataset.id=t?t.id:'';f.t.value=t?t.title:'';f.d.value=t&&t.due||'';f.querySelector('.ss').innerHTML='';
+ (t?t.subs:[]).forEach(s=>row(f,s));(extra?row(f):f.t).focus()}
+function row(f,s={t:'',d:false}){const d=document.createElement('div');d.className='r';d.innerHTML=`<input type="checkbox" aria-label="Done" ${s.d?'checked':''}><input type="text" placeholder="Sub-point" style="flex:1;width:auto" value="${esc(s.t)}"><button type="button" class="i" data-x aria-label="Delete">×</button>`;f.querySelector('.ss').append(d);return d.children[1]}
+function save(){
+ const f=$('form.f:not([hidden])');if(!f)return;f.hidden=true;
+ const title=f.t.value.trim(), old=find(f.dataset.id);if(!title||(f.dataset.id&&!old))return;
+ const subs=[...f.querySelectorAll('.ss>div')].map(d=>({t:d.children[1].value.trim(),d:d.children[0].checked})).filter(s=>s.t);
+ put({...(old||{id:crypto.randomUUID(),q:+f.dataset.q,done_at:null}),title,due:f.d.value||null,subs})}
+Q.forEach((q,i)=>{
+ const b=document.createElement('div');b.className='q';b.style.setProperty('--c',q[1]);
+ b.innerHTML=`<h2>${q[0]}</h2><div class="l" data-q="${i}"></div><form class="f" data-q="${i}" hidden><input type="text" name="t" placeholder="Task name"><input type="date" name="d" aria-label="Due date"><div class="ss"></div><button type="button" data-s>+ Add sub-point</button><small>Saves automatically</small></form><button class="add">+ Add task</button>`;
+ $('#grid').append(b);const f=b.querySelector('form');
+ b.querySelector('.add').onclick=()=>open(f);
+ f.onsubmit=e=>e.preventDefault();
+ f.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();save()}if(e.key=='Escape')f.hidden=true};
+ f.onclick=e=>{if(e.target.matches('[data-s]'))row(f).focus();if(e.target.matches('[data-x]'))e.target.parentNode.remove()};
+ f.addEventListener('focusout',e=>{if(e.relatedTarget&&!f.contains(e.relatedTarget))save()})});
+document.addEventListener('click',e=>{const f=$('form.f:not([hidden])');if(f&&e.target.isConnected&&!e.composedPath().includes(f)&&!e.target.matches('.add'))save()},true);
+$('#matrix').addEventListener('click',e=>{
+ const a=e.target.dataset.a, c=e.target.closest('[data-id]:not(form)');if(!a||!c)return;
+ const t=find(c.dataset.id), i=+e.target.dataset.i;if(!t)return;
+ const form=$(`form[data-q="${t.q}"]`);
+ if(a=='done')finish(t,!t.done_at);
+ if(a=='del')remove(t);
+ if(a=='move'){menu=menu===t.id?null:t.id;render()}
+ if(a=='to'){menu=null;put({...t,q:i})}
+ if(a=='chk')put({...t,subs:t.subs.map((s,n)=>n==i?{...s,d:e.target.checked}:s)});
+ if(a=='delsub'){toast('Sub-point deleted',t);put({...t,subs:t.subs.filter((s,n)=>n!=i)})}
+ if((a=='edit'||a=='addsub')&&!t.done_at)open(form,t,a=='addsub')});
+document.querySelectorAll('.l').forEach(l=>new Sortable(l,{group:'m',sort:false,delay:200,delayOnTouchOnly:true,filter:'button,input',preventOnFilter:false,onEnd:e=>{
+ const t=find(e.item.dataset.id), q=e.to.dataset.q;if(!t||e.to===e.from)return render();
+ q=='done'?finish(t,true):put({...t,q:+q,done_at:null})}}));
+$('#undo').onclick=()=>{if(last)put(last);$('#toast').hidden=true};
+const tab=s=>{$('#matrix').hidden=s;$('#summary').hidden=!s};
+$('#tm').onclick=()=>tab(false);$('#ts').onclick=()=>tab(true);
+$('#summary').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.open){const t=find(b.dataset.open);tab(false);if(!t.done_at)open($(`form[data-q="${t.q}"]`),t)}else{filter=b.dataset.f;render()}};
+function show(on){$('#app').hidden=!on;$('#login').hidden=on}
+async function sync(){
+ if(busy){again=true;return}
+ if(!navigator.onLine){$('#st').textContent='Offline, changes saved here';return}
+ busy=true;
+ try{
+  const {data:{session}}=await db.auth.getSession();
+  if(!session){show(false);return}
+  const ok=r=>{if(r.error)throw r.error;return r.data};
+  const d={...S.dirty}, x={...S.gone};
+  const up=S.tasks.filter(t=>d[t.id]).map(({id,title,q,due,subs,done_at})=>({id,title,q,due,subs,done_at}));
+  if(up.length)ok(await db.from('tasks').upsert(up));
+  if(Object.keys(x).length)ok(await db.from('tasks').delete().in('id',Object.keys(x)));
+  for(const k in d)if(S.dirty[k]===d[k])delete S.dirty[k];
+  for(const k in x)if(S.gone[k]===x[k])delete S.gone[k];
+  ok(await db.from('tasks').delete().lt('done_at',new Date(Date.now()-3*DAY).toISOString()));
+  const rows=ok(await db.from('tasks').select('*'));
+  S.tasks=rows.filter(r=>!S.dirty[r.id]&&!S.gone[r.id]).concat(S.tasks.filter(t=>S.dirty[t.id]));
+  store();render();$('#st').textContent='✓ Synced';
+ }catch(e){$('#st').textContent='Not synced: '+e.message}
+ finally{busy=false;if(again){again=false;sync()}}}
+function start(id){uid=localStorage.uid=id;load();show(true);render();sync()}
+$('#login').onsubmit=async e=>{e.preventDefault();const {data,error}=await db.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});error?$('#err').textContent=error.message:start(data.user.id)};
+$('#out').onclick=async()=>{if(Object.keys({...S.dirty,...S.gone}).length&&!confirm('Unsynced changes will be lost. Sign out?'))return;await db.auth.signOut({scope:'local'});delete localStorage['em:'+uid];delete localStorage.uid;location.reload()};
+let prompt_;addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt_=e});
+$('#inst').onclick=()=>prompt_?prompt_.prompt():alert('Open your browser menu or Share button, then choose Add to Home Screen.');
+$('#inst').hidden=matchMedia('(display-mode: standalone)').matches;
+addEventListener('online',sync);addEventListener('offline',sync);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else{render();sync()}});
+setInterval(()=>{if(uid&&!document.hidden){render();sync()}},30000);
+uid?start(uid):show(false);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>

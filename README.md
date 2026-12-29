@@ -1,7 +1,5 @@
 # Setup
-1. Supabase: create a project, open SQL Editor, paste schema.sql and run it.
-2. Authentication > Users > Add user: your email and a password (auto-confirm it).
-3. In the Authentication sign-in settings, turn off new user sign-ups.
-4. In index.html, replace YOUR-PROJECT and YOUR-PUBLISHABLE-KEY (publishable or anon key only, never the secret key).
-5. GitHub: upload index.html, sw.js, manifest.json and both icons to a repository.
-6. Settings > Pages > Deploy from a branch > main, / (root). Open the link and sign in.
+1. Use a Supabase project just for this app. Run schema.sql in its SQL Editor.
+2. Upload index.html, sw.js, manifest.json and both icons to GitHub. Do not put your key in any file.
+3. Turn on Pages (Settings > Pages > main, / root).
+4. Open the page on each device and enter your project URL and publishable key.

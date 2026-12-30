@@ -64,6 +64,8 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 section{animation:fade .18s ease-out}#grid .q:has(#f){animation:pop .18s ease-out}
 @keyframes fade{from{opacity:0}}@keyframes pop{from{opacity:0;transform:scale(.96)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.from i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}.from .p{display:none}
+@media(max-width:700px){.from .d{display:none}.from .p{display:inline}}
 </style></head><body>
 <form id="login" hidden><h1>Connect your Supabase</h1><p><input type="text" id="url" placeholder="Project URL (https://….supabase.co)" required></p><p><input type="password" id="key" placeholder="Publishable or anon key" required></p><button>Connect</button><p>Saved only in this browser. Keep the key private: anyone with it can read and change your tasks.</p><p id="err" role="alert"></p></form>
 <main id="app" hidden>
@@ -84,8 +86,9 @@ section{animation:fade .18s ease-out}#grid .q:has(#f){animation:pop .18s ease-ou
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script>
 let db, cfg=JSON.parse(localStorage.cfg||'null');
-const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s), DAY=864e5, f=$('#f');
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s), DAY=864e5, f=$('#f'), ss=$('#ss');
 const Q=[['Do first','#2f7d20'],['Schedule','#2563d9'],['Delegate','#946000'],['Eliminate','#c92540']];
+const FROM=[['#e5566b','Urgent & Important'],['#d08c00','Not Urgent & Important'],['#4a6cf7','Urgent & Unimportant'],['#259b70','Not Urgent & Unimportant']];
 let S={tasks:[],dirty:{},gone:{}}, busy, again, last, filter, drag, moved=0, sw, openId;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const store=()=>localStorage['em:'+cfg.url]=JSON.stringify(S);
@@ -104,7 +107,7 @@ function card(t){
  const done=t.done_at, soon=!done&&t.q==1&&t.due&&days(t.due)>=0&&days(t.due)<=3;
  const n=t.subs.length?t.subs.filter(s=>s.d).length+'/'+t.subs.length:'';
  const due=done?Math.ceil((Date.parse(done)+3*DAY-Date.now())/DAY)+'d left':t.due?nice(t.due):'';
- return `<div class="t" data-id="${t.id}"><button data-a="done" aria-label="${done?'Restore':'Mark done'}">${done?'●':'○'}</button><button class="name">${done?'<s>'+esc(t.title)+'</s>':esc(t.title)}</button><small>${n}</small><small class="${done?'':soon?'soon':group(t)}">${due}</small></div>`}
+ return `<div class="t" data-id="${t.id}"><button data-a="done" aria-label="${done?'Restore':'Mark done'}">${done?'●':'○'}</button><button class="name">${done?'<s>'+esc(t.title)+'</s>':esc(t.title)}</button>${done?`<small class="from"><i style="background:${FROM[t.q][0]}"></i><span class="d">${Q[t.q][0]}</span><span class="p">${FROM[t.q][1]}</span></small>`:''}<small>${n}</small><small class="${done?'':soon?'soon':group(t)}">${due}</small></div>`}
 function render(){
  if(drag||f.contains(document.activeElement))return;
  const all=live(), open=all.filter(t=>!t.done_at);
@@ -114,19 +117,19 @@ function render(){
  $('#rows').innerHTML=['Overdue','Today','Tomorrow','Later','No due date','Done'].map(g=>`<button class="row" data-f="${g}"><span>${g}</span><span>${all.filter(t=>group(t)==g).length}</span></button>`).join('');
  $('#found').innerHTML=filter==null?'':`<h3>${Q[filter]?Q[filter][0]:filter}</h3>`+all.filter(t=>Q[filter]?!t.done_at&&t.q==filter:group(t)==filter).map(t=>`<button class="row" data-open="${t.id}">${esc(t.title)}</button>`).join('');
  if(openId){const c=$(`.t[data-id="${openId}"]`);if(c)c.after(f);else{openId=null;f.remove()}}}
-function row(s={t:'',d:false}){const d=document.createElement('div');d.className='r';d.innerHTML=`<input type="checkbox" aria-label="Done" ${s.d?'checked':''}><input type="text" placeholder="Sub-point" value="${esc(s.t)}"><button type="button" data-x aria-label="Delete sub-point">×</button>`;$('#ss').append(d);return d.children[1]}
+function row(s={t:'',d:false}){const d=document.createElement('div');d.className='r';d.innerHTML=`<input type="checkbox" aria-label="Done" ${s.d?'checked':''}><input type="text" placeholder="Sub-point" value="${esc(s.t)}"><button type="button" data-x aria-label="Delete sub-point">×</button>`;ss.append(d);return d.children[1]}
 function edit(t){
  shut();openId=t.id;f.n.value=t.title;f.d.value=t.due||'';f.q.value=t.q;
- $('#ss').innerHTML='';t.subs.forEach(s=>row(s));render()}
+ ss.innerHTML='';t.subs.forEach(s=>row(s));render()}
 function save(){
  const old=find(openId), title=f.n.value.trim();if(!old||!title)return;
- const subs=[...$('#ss').children].map(d=>({t:d.children[1].value.trim(),d:d.children[0].checked})).filter(s=>s.t);
+ const subs=[...ss.children].map(d=>({t:d.children[1].value.trim(),d:d.children[0].checked})).filter(s=>s.t);
  const t={...old,title,q:+f.q.value,due:f.d.value||null,subs};
  if(JSON.stringify(t)!==JSON.stringify(old))put(t)}
 function shut(){if(!openId)return;save();openId=null;f.remove();render()}
 f.onsubmit=e=>{e.preventDefault();shut()};
 $('#addsub').onclick=()=>row().focus();
-$('#ss').onclick=e=>{if(e.target.matches('[data-x]'))e.target.parentNode.remove()};
+ss.onclick=e=>{if(e.target.matches('[data-x]'))e.target.parentNode.remove()};
 $('#del').onclick=()=>{const t=find(openId);openId=null;f.remove();if(t)remove(t)};
 document.addEventListener('click',e=>{const c=e.target.closest('.t');if(openId&&!e.composedPath().includes(f)&&(!c||c.dataset.id!==openId))shut()},true);
 Q.forEach((q,i)=>{
@@ -157,7 +160,7 @@ M.addEventListener('touchend',e=>{
 document.addEventListener('focusout',()=>setTimeout(()=>{if(innerWidth<=700&&document.activeElement===document.body)scrollTo(0,0)},100));
 M.addEventListener('touchcancel',back);
 $$('.l').forEach(l=>new Sortable(l,{group:'m',draggable:'.t',fallbackOnBody:true,delay:250,delayOnTouchOnly:true,touchStartThreshold:5,forceFallback:true,fallbackTolerance:4,filter:'[data-a]',preventOnFilter:false,
- onStart:()=>{drag=true;back();$('#done').open=true},
+ onStart:()=>{drag=true;back()},
  onEnd:e=>{drag=false;moved=Date.now();
   const id=e.item.dataset.id, q=e.to.dataset.q, ids=[...e.to.querySelectorAll('.t')].map(c=>c.dataset.id), same=e.to===e.from;
   shut();const t=find(id);if(!t||(same&&(q=='done'||e.oldIndex===e.newIndex)))return render();

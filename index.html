@@ -54,10 +54,12 @@ h2 b{display:grid;place-items:center;flex:none;width:20px;height:20px;border-rad
 #done{flex:none}#done .l{max-height:25dvh;overflow:hidden auto}
 nav{order:9;margin:0 -8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
 }
+.add{padding:0 8px 4px}.add input[type=text]{border:0;border-top:1px solid var(--line);border-radius:0;background:none;outline:0}.add input[type=text]:focus{border-top:2px solid var(--p,var(--fg))}
+.t{-webkit-touch-callout:none}
 </style></head><body>
 <form id="login" hidden><h1>Connect your Supabase</h1><p><input type="text" id="url" placeholder="Project URL (https://….supabase.co)" required></p><p><input type="password" id="key" placeholder="Publishable or anon key" required></p><button>Connect</button><p>Saved only in this browser. Keep the key private: anyone with it can read and change your tasks.</p><p id="err" role="alert"></p></form>
 <main id="app" hidden>
-<div class="r"><h1>Eisenhower Matrix</h1><small id="st"></small><details id="set"><summary aria-label="Settings">⋯</summary><div id="menu"><button id="inst">Add to Home Screen</button><button id="out">Disconnect</button></div></details></div>
+<div class="r"><small id="st" style="flex:1"></small><details id="set"><summary aria-label="Settings">⋯</summary><div id="menu"><button id="inst">Add to Home Screen</button><button id="out">Disconnect</button></div></details></div>
 <nav><button id="tm" aria-current="true">Matrix</button><button id="ts">Summary</button></nav>
 <section id="matrix"><div id="grid"></div><details id="done" class="q"><summary>Done (<span id="dc">0</span>)</summary><div class="l" data-q="done"></div></details></section>
 <section id="summary" hidden><h3>Priority matrix</h3><div id="tiles"></div><h3>Due date</h3><div id="rows"></div><div id="found"></div></section>
@@ -85,7 +87,8 @@ const live=()=>S.tasks.filter(t=>!t.done_at||Date.now()-Date.parse(t.done_at)<3*
 const days=d=>(Date.parse(d)-Date.parse(new Date().toLocaleDateString('en-CA')))/DAY;
 const group=t=>t.done_at?'Done':!t.due?'No due date':days(t.due)<0?'Overdue':days(t.due)==0?'Today':days(t.due)==1?'Tomorrow':'Later';
 const nice=d=>days(d)==0?'Today':days(d)==1?'Tomorrow':new Date(d+'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',...(Math.abs(days(d))>180&&{year:'numeric'})});
-function put(t){const i=S.tasks.findIndex(x=>x.id===t.id);i<0?S.tasks.push(t):S.tasks[i]=t;delete S.gone[t.id];S.dirty[t.id]=Date.now()+Math.random();store();render();sync()}
+function keep(t){const i=S.tasks.findIndex(x=>x.id===t.id);i<0?S.tasks.push(t):S.tasks[i]=t;delete S.gone[t.id];S.dirty[t.id]=Date.now()+Math.random()}
+function put(t){keep(t);store();render();sync()}
 function toast(m,old){last=old;$('#msg').textContent=m;$('#toast').hidden=false;clearTimeout(toast.x);toast.x=setTimeout(()=>$('#toast').hidden=true,6000)}
 function remove(t){S.tasks=S.tasks.filter(x=>x!==t);delete S.dirty[t.id];S.gone[t.id]=Date.now();store();render();toast('Task deleted',t);sync()}
 function finish(t,on){const old={...t};put({...t,done_at:on?new Date().toISOString():null});if(on)toast('Task completed',old)}
@@ -97,7 +100,7 @@ function card(t){
 function render(){
  if(drag||f.contains(document.activeElement))return;
  const all=live(), open=all.filter(t=>!t.done_at);
- $$('.l').forEach(l=>{const q=l.dataset.q;l.innerHTML=all.filter(t=>q=='done'?t.done_at:!t.done_at&&t.q==q).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')).map(card).join('')});
+ $$('.l').forEach(l=>{const q=l.dataset.q;l.innerHTML=all.filter(t=>q=='done'?t.done_at:!t.done_at&&t.q==q).sort((a,b)=>(a.pos??0)-(b.pos??0)||(a.due||'9999').localeCompare(b.due||'9999')).map(card).join('')});
  $('#tiles').innerHTML=Q.map((q,i)=>`<button data-f="${i}" style="--c:${q[1]}">${q[0]}<b>${open.filter(t=>t.q==i).length}</b></button>`).join('');
  $('#dc').textContent=all.length-open.length;
  $('#rows').innerHTML=['Overdue','Today','Tomorrow','Later','No due date','Done'].map(g=>`<button class="row" data-f="${g}"><span>${g}</span><span>${all.filter(t=>group(t)==g).length}</span></button>`).join('');
@@ -121,12 +124,12 @@ document.addEventListener('click',e=>{const c=e.target.closest('.t');if(openId&&
 Q.forEach((q,i)=>{
  f.q.add(new Option(q[0],i));
  const b=document.createElement('div');b.className='q';b.id='q'+i;b.style.setProperty('--c',q[1]);b.style.setProperty('--p',['#e5566b','#d08c00','#4a6cf7','#259b70'][i]);
- b.innerHTML=`<h2><b>${['I','II','III','IV'][i]}</b><span class="d">${q[0]}</span><span class="p">${['Urgent & Important','Not Urgent & Important','Urgent & Unimportant','Not Urgent & Unimportant'][i]}</span></h2><div class="l" data-q="${i}"></div><form class="add"><input type="text" placeholder="+ Add task" aria-label="Add task to ${q[0]}" enterkeyhint="done"><input type="date" aria-label="Due date"></form>`;
- $('#grid').append(b);const a=b.querySelector('.add'),[n,d]=a.querySelectorAll('input');
- a.commit=()=>{const title=n.value.trim();if(!title)return;const t={id:crypto.randomUUID(),title,q:i,due:d.value||null,subs:[],done_at:null};n.value=d.value='';put(t)};
- a.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();a.commit()}};
- a.addEventListener('focusin',()=>a.classList.add('on'));
- a.addEventListener('focusout',()=>setTimeout(()=>{if(!a.contains(document.activeElement)){a.commit();a.classList.remove('on')}},200))});
+ b.innerHTML=`<h2><b>${['I','II','III','IV'][i]}</b><span class="d">${q[0]}</span><span class="p">${['Urgent & Important','Not Urgent & Important','Urgent & Unimportant','Not Urgent & Unimportant'][i]}</span></h2><div class="l" data-q="${i}"></div><form class="add"><input type="text" placeholder="+ Add task" aria-label="Add task to ${q[0]}" enterkeyhint="done"></form>`;
+ $('#grid').append(b);const a=b.querySelector('.add'),n=a.querySelector('input'),l=b.querySelector('.l');
+ a.commit=()=>{const title=n.value.trim();if(!title)return;n.value='';put({id:crypto.randomUUID(),title,q:i,due:null,subs:[],done_at:null,pos:Date.now()});l.scrollTop=l.scrollHeight};
+ a.onsubmit=e=>e.preventDefault();
+ n.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();a.commit();if(matchMedia('(pointer:coarse)').matches)n.blur()}};
+ n.onblur=a.commit});
 $('#matrix').addEventListener('click',e=>{
  const c=e.target.closest('.t');if(!c||Date.now()-moved<400)return;
  const t=find(c.dataset.id);if(t)e.target.closest('[data-a=done]')?finish(t,!t.done_at):t.id===openId?shut():edit(t)});
@@ -144,10 +147,14 @@ M.addEventListener('touchend',e=>{
  back()});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(innerWidth<=700&&document.activeElement===document.body)scrollTo(0,0)},100));
 M.addEventListener('touchcancel',back);
-$$('.l').forEach(l=>new Sortable(l,{group:'m',draggable:'.t',sort:false,delay:250,delayOnTouchOnly:true,touchStartThreshold:5,forceFallback:true,fallbackTolerance:4,filter:'[data-a]',preventOnFilter:false,
+$$('.l').forEach(l=>new Sortable(l,{group:'m',draggable:'.t',fallbackOnBody:true,delay:250,delayOnTouchOnly:true,touchStartThreshold:5,forceFallback:true,fallbackTolerance:4,filter:'[data-a]',preventOnFilter:false,
  onStart:()=>{drag=true;back();$('#done').open=true},
- onEnd:e=>{drag=false;moved=Date.now();shut();const t=find(e.item.dataset.id), q=e.to.dataset.q;if(!t||e.to===e.from)return render();
-  q=='done'?finish(t,true):put({...t,q:+q,done_at:null})}}));
+ onEnd:e=>{drag=false;moved=Date.now();
+  const id=e.item.dataset.id, q=e.to.dataset.q, ids=[...e.to.querySelectorAll('.t')].map(c=>c.dataset.id), same=e.to===e.from;
+  shut();const t=find(id);if(!t||(same&&(q=='done'||e.oldIndex===e.newIndex)))return render();
+  if(q=='done')return finish(t,true);
+  ids.forEach((x,i)=>{const o=find(x);if(o&&(x===id||o.pos!==i))keep({...o,...(x===id&&{q:+q,done_at:null}),pos:i})});
+  store();render();sync()}}));
 $('#undo').onclick=()=>{if(last)put(last);$('#toast').hidden=true};
 const tab=s=>{$('#matrix').hidden=s;$('#summary').hidden=!s;$('#tm').setAttribute('aria-current',!s);$('#ts').setAttribute('aria-current',s)};
 $('#tm').onclick=()=>tab(false);$('#ts').onclick=()=>tab(true);
@@ -162,7 +169,7 @@ async function sync(){
  try{
   const ok=r=>{if(r.error)throw r.error;return r.data};
   const d={...S.dirty}, x={...S.gone};
-  const up=S.tasks.filter(t=>d[t.id]).map(({id,title,q,due,subs,done_at})=>({id,title,q,due,subs,done_at}));
+  const up=S.tasks.filter(t=>d[t.id]).map(({id,title,q,due,subs,done_at,pos=null})=>({id,title,q,due,subs,done_at,pos}));
   if(up.length)ok(await db.from('tasks').upsert(up));
   if(Object.keys(x).length)ok(await db.from('tasks').delete().in('id',Object.keys(x)));
   for(const k in d)if(S.dirty[k]===d[k])delete S.dirty[k];

@@ -56,6 +56,14 @@ nav{order:9;margin:0 -8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom
 }
 .add{padding:0 8px 4px}.add input[type=text]{border:0;border-top:1px solid var(--line);border-radius:0;background:none;outline:0}.add input[type=text]:focus{border-top:2px solid var(--p,var(--fg))}
 .t{-webkit-touch-callout:none}
+.add{display:flex;justify-content:flex-end;padding:4px 8px 8px}.add input[type=text]{display:none}.add.on input[type=text]{display:block}.add.on button{display:none}
+.add button{width:44px;height:44px;border-radius:50%;border:0;padding:0;background:var(--p);color:#fff;font-size:28px;line-height:1}
+.top{justify-content:space-between;position:sticky;top:0;background:var(--card);z-index:1}
+.l{overscroll-behavior:contain;scroll-behavior:smooth}nav button{border:0;border-radius:22px}
+button{transition:transform .1s}button:active{transform:scale(.94)}
+section{animation:fade .18s ease-out}#grid .q:has(#f){animation:pop .18s ease-out}
+@keyframes fade{from{opacity:0}}@keyframes pop{from{opacity:0;transform:scale(.96)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style></head><body>
 <form id="login" hidden><h1>Connect your Supabase</h1><p><input type="text" id="url" placeholder="Project URL (https://….supabase.co)" required></p><p><input type="password" id="key" placeholder="Publishable or anon key" required></p><button>Connect</button><p>Saved only in this browser. Keep the key private: anyone with it can read and change your tasks.</p><p id="err" role="alert"></p></form>
 <main id="app" hidden>
@@ -65,11 +73,11 @@ nav{order:9;margin:0 -8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom
 <section id="summary" hidden><h3>Priority matrix</h3><div id="tiles"></div><h3>Due date</h3><div id="rows"></div><div id="found"></div></section>
 </main>
 <div hidden><form id="f">
+<div class="r top"><button>‹ Back</button><button type="button" id="del" style="color:var(--red)">Delete</button></div>
 <input type="text" name="n" placeholder="Task name" aria-label="Task name">
 <label>Due date<input type="date" name="d"></label>
 <label>Box<select name="q"></select></label>
 <div id="ss"></div><button type="button" id="addsub">+ Add sub-point</button>
-<div class="r" style="justify-content:space-between"><button type="button" id="del" style="color:var(--red)">Delete</button><button>Close</button></div>
 </form></div>
 <div id="toast" class="r" role="status" hidden><span id="msg"></span><button id="undo">Undo</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -124,12 +132,13 @@ document.addEventListener('click',e=>{const c=e.target.closest('.t');if(openId&&
 Q.forEach((q,i)=>{
  f.q.add(new Option(q[0],i));
  const b=document.createElement('div');b.className='q';b.id='q'+i;b.style.setProperty('--c',q[1]);b.style.setProperty('--p',['#e5566b','#d08c00','#4a6cf7','#259b70'][i]);
- b.innerHTML=`<h2><b>${['I','II','III','IV'][i]}</b><span class="d">${q[0]}</span><span class="p">${['Urgent & Important','Not Urgent & Important','Urgent & Unimportant','Not Urgent & Unimportant'][i]}</span></h2><div class="l" data-q="${i}"></div><form class="add"><input type="text" placeholder="+ Add task" aria-label="Add task to ${q[0]}" enterkeyhint="done"></form>`;
+ b.innerHTML=`<h2><b>${['I','II','III','IV'][i]}</b><span class="d">${q[0]}</span><span class="p">${['Urgent & Important','Not Urgent & Important','Urgent & Unimportant','Not Urgent & Unimportant'][i]}</span></h2><div class="l" data-q="${i}"></div><form class="add"><button type="button" aria-label="Add task to ${q[0]}">+</button><input type="text" placeholder="New task" aria-label="Add task to ${q[0]}" enterkeyhint="done"></form>`;
  $('#grid').append(b);const a=b.querySelector('.add'),n=a.querySelector('input'),l=b.querySelector('.l');
  a.commit=()=>{const title=n.value.trim();if(!title)return;n.value='';put({id:crypto.randomUUID(),title,q:i,due:null,subs:[],done_at:null,pos:Date.now()});l.scrollTop=l.scrollHeight};
  a.onsubmit=e=>e.preventDefault();
  n.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();a.commit();if(matchMedia('(pointer:coarse)').matches)n.blur()}};
- n.onblur=a.commit});
+ a.querySelector('button').onclick=()=>{a.classList.add('on');n.focus()};
+ n.onblur=()=>{a.commit();a.classList.remove('on')}});
 $('#matrix').addEventListener('click',e=>{
  const c=e.target.closest('.t');if(!c||Date.now()-moved<400)return;
  const t=find(c.dataset.id);if(t)e.target.closest('[data-a=done]')?finish(t,!t.done_at):t.id===openId?shut():edit(t)});

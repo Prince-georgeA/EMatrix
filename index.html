@@ -49,7 +49,7 @@ h2 b{display:grid;place-items:center;flex:none;width:20px;height:20px;border-rad
 .t [data-a=done]::before{content:'';width:16px;height:16px;border:2px solid var(--p,var(--mute));border-radius:5px}
 .t [aria-label=Restore]::before{background:var(--p,var(--mute))}
 .t .name{grid-column:2;min-height:36px;line-height:1.25;font-size:15px}
-.t small{grid-column:2;font-size:13px}.t small:empty{display:none}.t small:last-child:not(.Overdue,.soon){color:#5b8cf5}
+.t small{grid-column:2;font-size:13px}.t small:empty{display:none}
 .add{padding:4px 6px 6px;gap:4px}
 #done{flex:none}#done .l{max-height:25dvh;overflow:hidden auto}
 nav{order:9;margin:0 -8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
@@ -82,6 +82,16 @@ input::-webkit-date-and-time-value{text-align:left}
 #ss input[type=text]{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}#ss input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none}#ss button{border:0;background:none}
 #addsub{border:0;background:none;justify-self:start;padding:0;color:#5b8cf5}
 @media(max-width:700px){#boxes label{--p:var(--pc);--on:#0b0f14}#boxes .d{display:none}#boxes .p{display:inline}.from i{background:var(--pc)}}
+.t{flex-wrap:wrap;margin-bottom:4px}.t button{min-height:36px}.t .name{padding:4px 0}
+.subs{flex:0 0 100%;order:1;padding:0 0 4px 48px;font-size:14px;line-height:1.35;color:var(--mute);overflow-wrap:anywhere}.subs .off{text-decoration:line-through}
+@media(max-width:700px){.t{margin:0;padding-bottom:0}.t [data-a=done]{grid-row:1/span 5;min-height:32px;padding-top:8px}.t .name{min-height:32px;padding:5px 0}
+.subs{grid-column:2;padding:0 0 4px;font-size:13px}.t .when:not(.Overdue,.soon){color:#5b8cf5}}
+.t::before{content:'Done';position:absolute;right:calc(100% + 1px);top:0;bottom:0;width:100%;background:#2f7d20;color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:12px}.t:not(.swr)::before{display:none}
+#tiles{gap:16px}#tiles button{height:120px;flex-direction:column;align-items:stretch;text-align:left;padding:14px;background:var(--dc)}#tiles b{align-self:flex-end;order:-1;font-size:34px}
+.row{justify-content:flex-start;gap:20px;min-height:54px}.row span:last-child{margin-left:auto}
+#grid .q{border:2px solid var(--c)}#grid .q:has(#f){border-color:transparent}
+#f{border:2px solid var(--c,var(--line));border-radius:14px;padding:12px;background:color-mix(in srgb,var(--c,var(--card)) 16%,var(--card))}#f .top{background:inherit}
+@media(max-width:700px){#grid .q{border-color:var(--p)}#f{border-color:var(--p,var(--line));background:color-mix(in srgb,var(--p,var(--card)) 16%,var(--card))}#tiles button{background:var(--pc);color:#0b0f14}}
 </style></head><body>
 <form id="login" hidden><h1>Connect your Supabase</h1><p><input type="text" id="url" placeholder="Project URL (https://….supabase.co)" required></p><p><input type="password" id="key" placeholder="Publishable or anon key" required></p><button>Connect</button><p>Saved only in this browser. Keep the key private: anyone with it can read and change your tasks.</p><p id="err" role="alert"></p></form>
 <main id="app" hidden>
@@ -111,7 +121,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const store=()=>localStorage['em:'+cfg.url]=JSON.stringify(S);
 const load=()=>{S=JSON.parse(localStorage['em:'+cfg.url]||'null')||{tasks:[],dirty:{},gone:{}}};
 const find=id=>S.tasks.find(t=>t.id===id);
-const live=()=>S.tasks.filter(t=>!t.done_at||Date.now()-Date.parse(t.done_at)<3*DAY);
+const live=()=>S.tasks.filter(t=>!t.done_at||Date.now()-Date.parse(t.done_at)<2*DAY);
 const days=d=>(Date.parse(d)-Date.parse(new Date().toLocaleDateString('en-CA')))/DAY;
 const group=t=>t.done_at?'Done':!t.due?'No due date':days(t.due)<0?'Overdue':days(t.due)==0?'Today':days(t.due)==1?'Tomorrow':'Later';
 const nice=d=>days(d)==0?'Today':days(d)==1?'Tomorrow':new Date(d+'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',...(Math.abs(days(d))>180&&{year:'numeric'})});
@@ -122,18 +132,21 @@ function remove(t){S.tasks=S.tasks.filter(x=>x!==t);delete S.dirty[t.id];S.gone[
 function finish(t,on){const old={...t};put({...t,done_at:on?new Date().toISOString():null});if(on)toast('Task completed',old)}
 function card(t){
  const done=t.done_at, soon=!done&&t.q==1&&t.due&&days(t.due)>=0&&days(t.due)<=3;
- const n=t.subs.length?t.subs.filter(s=>s.d).length+'/'+t.subs.length:'';
- const due=done?Math.ceil((Date.parse(done)+3*DAY-Date.now())/DAY)+'d left':t.due?nice(t.due):'';
- return `<div class="t" data-id="${t.id}"><button data-a="done" aria-label="${done?'Restore':'Mark done'}">${done?'●':'○'}</button><button class="name">${done?'<s>'+esc(t.title)+'</s>':esc(t.title)}</button>${done?`<small class="from"><i style="--dc:${Q[t.q][1]};--pc:${FROM[t.q][0]}"></i><span class="d">${Q[t.q][0]}</span><span class="p">${FROM[t.q][1]}</span></small>`:''}<small>${n}</small><small class="${done?'':soon?'soon':group(t)}">${due}</small></div>`}
+ const list=done?[]:[...t.subs].sort((a,b)=>a.d-b.d);
+ const subs=list.length?`<div class="subs">${list.slice(0,3).map(x=>`<div class="${x.d?'off':''}">${x.d?'✓':'•'} ${esc(x.t)}</div>`).join('')}${list.length>3?`<div>+${list.length-3} more</div>`:''}</div>`:'';
+ const due=done?Math.ceil((Date.parse(done)+2*DAY-Date.now())/DAY)+'d left':t.due?nice(t.due):'';
+ return `<div class="t" data-id="${t.id}"><button data-a="done" aria-label="${done?'Restore':'Mark done'}">${done?'●':'○'}</button><button class="name">${done?'<s>'+esc(t.title)+'</s>':esc(t.title)}</button>${done?`<small class="from"><i style="--dc:${Q[t.q][1]};--pc:${FROM[t.q][0]}"></i><span class="d">${Q[t.q][0]}</span><span class="p">${FROM[t.q][1]}</span></small>`:''}<small class="when ${done?'':soon?'soon':group(t)}">${due}</small>${subs}</div>`}
 function render(){
  if(drag||f.contains(document.activeElement))return;
  const all=live(), open=all.filter(t=>!t.done_at);
  $$('.l').forEach(l=>{const q=l.dataset.q;l.innerHTML=all.filter(t=>q=='done'?t.done_at:!t.done_at&&t.q==q).sort((a,b)=>(a.pos??0)-(b.pos??0)||(a.due||'9999').localeCompare(b.due||'9999')).map(card).join('')});
- $('#tiles').innerHTML=Q.map((q,i)=>`<button data-f="${i}" style="--c:${q[1]}">${q[0]}<b>${open.filter(t=>t.q==i).length}</b></button>`).join('');
+ $('#tiles').innerHTML=Q.map((q,i)=>`<button data-f="${i}" style="--dc:${q[1]};--pc:${FROM[i][0]}">${q[0]}<b>${open.filter(t=>t.q==i).length}</b></button>`).join('');
  $('#dc').textContent=all.length-open.length;
- $('#rows').innerHTML=['Overdue','Today','Tomorrow','Later','No due date','Done'].map(g=>`<button class="row" data-f="${g}"><span>${g}</span><span>${all.filter(t=>group(t)==g).length}</span></button>`).join('');
+ $('#rows').innerHTML=['Overdue','Today','Tomorrow','Later','No due date','Done'].map(g=>`<button class="row" data-f="${g}">${icon(g)}<span>${g}</span><span>${all.filter(t=>group(t)==g).length}</span></button>`).join('');
  $('#found').innerHTML=filter==null?'':`<h3>${Q[filter]?Q[filter][0]:filter}</h3>`+all.filter(t=>Q[filter]?!t.done_at&&t.q==filter:group(t)==filter).map(t=>`<button class="row" data-open="${t.id}">${esc(t.title)}</button>`).join('');
  if(openId){const c=$(`.t[data-id="${openId}"]`);if(c)c.after(f);else{openId=null;f.remove()}}}
+const ICONS={Overdue:['#e5566b','M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 12h8'],Today:['#d08c00','M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2'],Tomorrow:['#8b6cf0','M15 3a9 9 0 1 0 6 14A8 8 0 0 1 15 3'],Later:['#4a7cf7','M7 18h11a4 4 0 0 0 0-8a6 6 0 0 0-11-1a4.5 4.5 0 0 0 0 9'],'No due date':['#e5566b','M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'],Done:['#259b70','M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 12l3 3l5-6']};
+const icon=g=>`<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${ICONS[g][0]}" stroke-width="2" stroke-linecap="round"><path d="${ICONS[g][1]}"/></svg>`;
 function row(s={t:'',d:false}){const d=document.createElement('div');d.className='r';d.innerHTML=`<input type="checkbox" aria-label="Done" ${s.d?'checked':''}><input type="text" placeholder="Sub-point" value="${esc(s.t)}"><button type="button" data-x aria-label="Delete sub-point">×</button>`;ss.append(d);return d.children[1]}
 function edit(t){
  shut();openId=t.id;f.n.value=t.title;f.d.value=t.due||'';f.q.value=t.q;
@@ -166,14 +179,17 @@ $('#matrix').addEventListener('click',e=>{
  const c=e.target.closest('.t');if(!c||Date.now()-moved<400)return;
  const t=find(c.dataset.id);if(t)e.target.closest('[data-a=done]')?finish(t,!t.done_at):t.id===openId?shut():edit(t)});
 // Swipe left deletes. A long press starts a drag instead.
-const M=$('#matrix'), back=()=>{if(sw){sw.c.style.transform='';sw.c.classList.remove('sw')}sw=null};
+const M=$('#matrix'), back=()=>{if(sw){sw.c.style.transform='';sw.c.classList.remove('sw','swr')}sw=null};
 M.addEventListener('touchstart',e=>{const c=e.target.closest('.t'),p=e.touches[0];sw=c&&{c,x:p.clientX,y:p.clientY,dx:0,at:Date.now()}},{passive:true});
 M.addEventListener('touchmove',e=>{
  if(!sw||drag)return;const p=e.touches[0];sw.dx=p.clientX-sw.x;
- if(!sw.on){if(Math.abs(p.clientY-sw.y)>10){sw=null;return}if(sw.dx>-12)return;sw.on=true}
- sw.c.classList.add('sw');sw.c.style.transform=`translateX(${Math.min(0,sw.dx)}px)`},{passive:true});
+ if(!sw.on){if(Math.abs(p.clientY-sw.y)>10){sw=null;return}if(Math.abs(sw.dx)<12)return;sw.on=true}
+ const x=find(sw.c.dataset.id)?.done_at?Math.min(0,sw.dx):sw.dx;
+ sw.c.classList.toggle('sw',x<0);sw.c.classList.toggle('swr',x>0);sw.c.style.transform=`translateX(${x}px)`},{passive:true});
 M.addEventListener('touchend',e=>{
- if(sw&&sw.on){moved=Date.now();const t=find(sw.c.dataset.id);if(t&&sw.dx<-Math.min(120,sw.c.offsetWidth*.4)){sw=null;return remove(t)}}
+ if(sw&&sw.on){moved=Date.now();const t=find(sw.c.dataset.id);const far=Math.min(120,sw.c.offsetWidth*.4);
+  if(t&&sw.dx<-far){sw=null;return remove(t)}
+  if(t&&!t.done_at&&sw.dx>far){back();return finish(t,true)}}
  else if(sw&&!drag&&Math.abs(sw.dx)<10&&Date.now()-sw.at<250&&!e.target.closest('[data-a]')){
   const t=find(sw.c.dataset.id);if(t){e.preventDefault();document.activeElement.blur();back();return t.id===openId?shut():edit(t)}}
  back()});
@@ -206,7 +222,7 @@ async function sync(){
   if(Object.keys(x).length)ok(await db.from('tasks').delete().in('id',Object.keys(x)));
   for(const k in d)if(S.dirty[k]===d[k])delete S.dirty[k];
   for(const k in x)if(S.gone[k]===x[k])delete S.gone[k];
-  ok(await db.from('tasks').delete().lt('done_at',new Date(Date.now()-3*DAY).toISOString()));
+  ok(await db.from('tasks').delete().lt('done_at',new Date(Date.now()-2*DAY).toISOString()));
   const rows=ok(await db.from('tasks').select('*'));
   S.tasks=rows.filter(r=>!S.dirty[r.id]&&!S.gone[r.id]).concat(S.tasks.filter(t=>S.dirty[t.id]));
   store();render();$('#st').textContent='✓ Synced';

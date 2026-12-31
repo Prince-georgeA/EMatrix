@@ -66,6 +66,22 @@ section{animation:fade .18s ease-out}#grid .q:has(#f){animation:pop .18s ease-ou
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .from i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}.from .p{display:none}
 @media(max-width:700px){.from .d{display:none}.from .p{display:inline}}
+.t:has(+#f){display:none}
+#f{grid-template-columns:minmax(0,1fr);border:0;padding:4px 6px}
+#f>small{margin-top:6px}
+#f .top button{border:0;background:none;padding:0 6px}
+#f input[name=n]{font-size:18px;font-weight:700;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:6px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{flex:1;border-radius:22px;font-size:14px;padding:0 8px}
+.date{position:relative}#f input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;min-width:0;height:44px}
+input::-webkit-date-and-time-value{text-align:left}
+@media(pointer:coarse){.date.empty::after{content:'Pick a date';position:absolute;left:10px;top:12px;color:var(--mute);pointer-events:none}}
+#boxes{display:grid;grid-template-columns:1fr 1fr;gap:8px}#boxes label{position:relative;--p:var(--dc);--on:#fff;display:grid}
+#boxes input{position:absolute;opacity:0}#boxes label>span{display:grid;place-items:center;min-height:48px;padding:4px;border:2px solid var(--p);border-radius:12px;font-size:13px;text-align:center}
+#boxes input:checked+span{background:var(--p);color:var(--on);font-weight:700}#boxes input:focus-visible+span{outline:2px solid var(--fg)}
+#boxes .p{display:none}.from i{background:var(--dc)}
+#ss input[type=text]{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}#ss input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none}#ss button{border:0;background:none}
+#addsub{border:0;background:none;justify-self:start;padding:0;color:#5b8cf5}
+@media(max-width:700px){#boxes label{--p:var(--pc);--on:#0b0f14}#boxes .d{display:none}#boxes .p{display:inline}.from i{background:var(--pc)}}
 </style></head><body>
 <form id="login" hidden><h1>Connect your Supabase</h1><p><input type="text" id="url" placeholder="Project URL (https://….supabase.co)" required></p><p><input type="password" id="key" placeholder="Publishable or anon key" required></p><button>Connect</button><p>Saved only in this browser. Keep the key private: anyone with it can read and change your tasks.</p><p id="err" role="alert"></p></form>
 <main id="app" hidden>
@@ -77,8 +93,9 @@ section{animation:fade .18s ease-out}#grid .q:has(#f){animation:pop .18s ease-ou
 <div hidden><form id="f">
 <div class="r top"><button>‹ Back</button><button type="button" id="del" style="color:var(--red)">Delete</button></div>
 <input type="text" name="n" placeholder="Task name" aria-label="Task name">
-<label>Due date<input type="date" name="d"></label>
-<label>Box<select name="q"></select></label>
+<small>Due date</small><div class="chips"><button type="button" data-n="0">Today</button><button type="button" data-n="1">Tomorrow</button><button type="button" data-n="7">Next week</button><button type="button" data-n="">Clear</button></div>
+<div class="date"><input type="date" name="d" aria-label="Due date"></div>
+<small>Box</small><div id="boxes"></div>
 <div id="ss"></div><button type="button" id="addsub">+ Add sub-point</button>
 </form></div>
 <div id="toast" class="r" role="status" hidden><span id="msg"></span><button id="undo">Undo</button></div>
@@ -107,7 +124,7 @@ function card(t){
  const done=t.done_at, soon=!done&&t.q==1&&t.due&&days(t.due)>=0&&days(t.due)<=3;
  const n=t.subs.length?t.subs.filter(s=>s.d).length+'/'+t.subs.length:'';
  const due=done?Math.ceil((Date.parse(done)+3*DAY-Date.now())/DAY)+'d left':t.due?nice(t.due):'';
- return `<div class="t" data-id="${t.id}"><button data-a="done" aria-label="${done?'Restore':'Mark done'}">${done?'●':'○'}</button><button class="name">${done?'<s>'+esc(t.title)+'</s>':esc(t.title)}</button>${done?`<small class="from"><i style="background:${FROM[t.q][0]}"></i><span class="d">${Q[t.q][0]}</span><span class="p">${FROM[t.q][1]}</span></small>`:''}<small>${n}</small><small class="${done?'':soon?'soon':group(t)}">${due}</small></div>`}
+ return `<div class="t" data-id="${t.id}"><button data-a="done" aria-label="${done?'Restore':'Mark done'}">${done?'●':'○'}</button><button class="name">${done?'<s>'+esc(t.title)+'</s>':esc(t.title)}</button>${done?`<small class="from"><i style="--dc:${Q[t.q][1]};--pc:${FROM[t.q][0]}"></i><span class="d">${Q[t.q][0]}</span><span class="p">${FROM[t.q][1]}</span></small>`:''}<small>${n}</small><small class="${done?'':soon?'soon':group(t)}">${due}</small></div>`}
 function render(){
  if(drag||f.contains(document.activeElement))return;
  const all=live(), open=all.filter(t=>!t.done_at);
@@ -120,7 +137,7 @@ function render(){
 function row(s={t:'',d:false}){const d=document.createElement('div');d.className='r';d.innerHTML=`<input type="checkbox" aria-label="Done" ${s.d?'checked':''}><input type="text" placeholder="Sub-point" value="${esc(s.t)}"><button type="button" data-x aria-label="Delete sub-point">×</button>`;ss.append(d);return d.children[1]}
 function edit(t){
  shut();openId=t.id;f.n.value=t.title;f.d.value=t.due||'';f.q.value=t.q;
- ss.innerHTML='';t.subs.forEach(s=>row(s));render()}
+ hint();ss.innerHTML='';t.subs.forEach(s=>row(s));render()}
 function save(){
  const old=find(openId), title=f.n.value.trim();if(!old||!title)return;
  const subs=[...ss.children].map(d=>({t:d.children[1].value.trim(),d:d.children[0].checked})).filter(s=>s.t);
@@ -128,12 +145,15 @@ function save(){
  if(JSON.stringify(t)!==JSON.stringify(old))put(t)}
 function shut(){if(!openId)return;save();openId=null;f.remove();render()}
 f.onsubmit=e=>{e.preventDefault();shut()};
+const hint=()=>f.d.parentNode.classList.toggle('empty',!f.d.value);
+f.d.oninput=hint;
+$('.chips').onclick=e=>{const n=e.target.dataset.n;if(n===undefined)return;f.d.value=n===''?'':new Date(Date.now()+n*DAY).toLocaleDateString('en-CA');hint()};
 $('#addsub').onclick=()=>row().focus();
 ss.onclick=e=>{if(e.target.matches('[data-x]'))e.target.parentNode.remove()};
 $('#del').onclick=()=>{const t=find(openId);openId=null;f.remove();if(t)remove(t)};
 document.addEventListener('click',e=>{const c=e.target.closest('.t');if(openId&&!e.composedPath().includes(f)&&(!c||c.dataset.id!==openId))shut()},true);
 Q.forEach((q,i)=>{
- f.q.add(new Option(q[0],i));
+ $('#boxes').insertAdjacentHTML('beforeend',`<label style="--dc:${q[1]};--pc:${FROM[i][0]}"><input type="radio" name="q" value="${i}"><span><span class="d">${q[0]}</span><span class="p">${FROM[i][1]}</span></span></label>`);
  const b=document.createElement('div');b.className='q';b.id='q'+i;b.style.setProperty('--c',q[1]);b.style.setProperty('--p',['#e5566b','#d08c00','#4a6cf7','#259b70'][i]);
  b.innerHTML=`<h2><b>${['I','II','III','IV'][i]}</b><span class="d">${q[0]}</span><span class="p">${['Urgent & Important','Not Urgent & Important','Urgent & Unimportant','Not Urgent & Unimportant'][i]}</span></h2><div class="l" data-q="${i}"></div><form class="add"><button type="button" aria-label="Add task to ${q[0]}">+</button><input type="text" placeholder="New task" aria-label="Add task to ${q[0]}" enterkeyhint="done"></form>`;
  $('#grid').append(b);const a=b.querySelector('.add'),n=a.querySelector('input'),l=b.querySelector('.l');

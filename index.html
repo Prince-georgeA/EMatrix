@@ -92,6 +92,22 @@ input::-webkit-date-and-time-value{text-align:left}
 #grid .q{border:2px solid var(--c)}#grid .q:has(#f){border-color:transparent}
 #f{border:2px solid var(--c,var(--line));border-radius:14px;padding:12px;background:color-mix(in srgb,var(--c,var(--card)) 16%,var(--card))}#f .top{background:inherit}
 @media(max-width:700px){#grid .q{border-color:var(--p)}#f{border-color:var(--p,var(--line));background:color-mix(in srgb,var(--p,var(--card)) 16%,var(--card))}#tiles button{background:var(--pc);color:#0b0f14}}
+/* compact task list */
+@media(max-width:700px){.t{row-gap:0}}
+/* summary fits one screen */
+@media(max-width:700px){
+#summary h3{margin:8px 0 6px;font-size:16px}
+#tiles{gap:8px}
+#tiles button{height:clamp(60px,9dvh,84px);flex-direction:row;align-items:center;padding:0 14px;font-size:16px}
+#tiles b{order:0;align-self:center;font-size:28px}
+.row{min-height:clamp(36px,5.4dvh,48px)}
+}
+/* task editor: colour on borders only, no + button */
+#grid .q:has(#f) .add{display:none}
+#f{background:var(--card)}
+#boxes input:checked+span{background:none;color:var(--fg);border-width:5px;font-weight:700}
+#boxes input:checked+span::before{content:'✓'}
+#boxes label>span{align-content:center}
 </style></head><body>
 <form id="login" hidden><h1>Connect your Supabase</h1><p><input type="text" id="url" placeholder="Project URL (https://….supabase.co)" required></p><p><input type="password" id="key" placeholder="Publishable or anon key" required></p><button>Connect</button><p>Saved only in this browser. Keep the key private: anyone with it can read and change your tasks.</p><p id="err" role="alert"></p></form>
 <main id="app" hidden>
